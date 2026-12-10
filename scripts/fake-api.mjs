@@ -91,6 +91,119 @@ const GALLERY_INDEX = {
   links: { page: "https://www.chart-output.com/gallery", llms: "https://www.chart-output.com/llms.txt" },
 };
 
+const TEMPLATES = [
+  {
+    id: "arr-bridge-waterfall",
+    name: "ARR Bridge Waterfall",
+    category: "Executive",
+    engine: "chartjs",
+    tier: "free",
+    isBuiltIn: true,
+    description: "Executive ARR bridge showing New, Expansion, Contraction, and Churn.",
+    agentMeta: {
+      engine: "chartjs",
+      chartFamily: "waterfall",
+      anatomy: ["header", "kpiStrip", "chart", "footer"],
+      slots: {
+        mode: "chartjs",
+        labels: { required: true, min: 3, max: 12 },
+        series: [{ key: "bridge", label: "ARR Delta", type: "floatingBar" }],
+        annotations: [{ key: "target", label: "Plan Target" }],
+      },
+      examplePayload: {
+        slots: {
+          header: { title: "Q4 ARR Bridge" },
+          labels: ["Start", "New", "Expansion", "Churn", "End"],
+          series: { bridge: [[0, 100], [100, 130], [130, 145], [135, 145], [0, 135]] },
+        },
+      },
+    },
+  },
+  {
+    id: "cohort-ndr-heatmap",
+    name: "Cohort NDR Heatmap",
+    category: "Retention",
+    engine: "svg",
+    tier: "pro",
+    isBuiltIn: true,
+    description: "Monthly cohort net dollar retention heatmap rendered via SVG.",
+    agentMeta: {
+      engine: "svg",
+      chartFamily: "heatmap",
+      anatomy: ["header", "kpiStrip", "heatmap", "footer"],
+      slots: {
+        mode: "heatmap",
+        cohorts: { required: true, minRows: 2 },
+        periods: { required: true, minCols: 3 },
+      },
+      examplePayload: {
+        slots: {
+          header: { title: "Net Dollar Retention by Cohort" },
+          periods: ["M0", "M1", "M2", "M3"],
+          cohorts: [
+            { label: "Jan", values: [100, 104, 108, 112] },
+            { label: "Feb", values: [100, 102, 106, null] },
+          ],
+        },
+      },
+    },
+  },
+  {
+    id: "pipeline-funnel-flow",
+    name: "Pipeline Funnel Flow",
+    category: "Sales",
+    engine: "svg",
+    tier: "pro",
+    isBuiltIn: true,
+    description: "Stage-by-stage sales pipeline conversion funnel.",
+    agentMeta: {
+      engine: "svg",
+      chartFamily: "funnel",
+      anatomy: ["header", "funnel", "footer"],
+      slots: {
+        mode: "funnel",
+        stages: { required: true, minItems: 3 },
+      },
+    },
+  },
+  {
+    id: "weekly-kpi-scorecard",
+    name: "Weekly KPI Scorecard",
+    category: "Executive",
+    engine: "svg",
+    tier: "pro",
+    isBuiltIn: true,
+    description: "Multi-tile weekly executive KPI scorecard with sparklines.",
+    agentMeta: {
+      engine: "svg",
+      chartFamily: "scorecard",
+      anatomy: ["header", "tiles", "footer"],
+      slots: {
+        mode: "scorecard",
+        tiles: { required: true, minItems: 2 },
+      },
+    },
+  },
+  {
+    id: "tpl_custom_1",
+    name: "Board Revenue Tracker",
+    category: "Custom",
+    engine: "chartjs",
+    tier: "free",
+    isBuiltIn: false,
+    description: "Saved quarterly board chart.",
+    agentMeta: {
+      engine: "chartjs",
+      chartFamily: "line",
+      slots: {
+        mode: "chartjs",
+        series: [{ key: "actual" }, { key: "plan" }],
+        annotations: [],
+      },
+    },
+  },
+];
+
 function send(res, status, body, headers = {}) {
   res.writeHead(status, { "content-type": "application/json", "x-request-id": "req_fake_123", ...headers });
   res.end(JSON.stringify(body));
@@ -148,6 +261,69 @@ export async function startFakeApi({ port = 0 } = {}) {
     }
     if (req.method === "GET" && url.pathname.startsWith("/cdn/")) {
       res.writeHead(200, { "content-type": "image/png" });
+      return res.end(TINY_PNG);
+    }
+
+    // ---- templates ---------------------------------------------------------------------------------
+    if (req.method === "GET" && url.pathname === "/api/v1/templates") {
+      if (!auth) return json(401, { error: "Invalid API key" });
+      return json(200, TEMPLATES);
+    }
+    const tplGet = url.pathname.match(/^\/api\/v1\/templates\/([^/]+)$/);
+    if (req.method === "GET" && tplGet) {
+      if (!auth) return json(401, { error: "Invalid API key" });
+      const id = decodeURIComponent(tplGet[1]);
+      const tpl = TEMPLATES.find((t) => t.id === id);
+      if (!tpl) return json(404, { error: "template_not_found", message: `No template with id "${id}".` });
+      return json(200, tpl);
+    }
+    const tplRender = url.pathname.match(/^\/api\/v1\/templates\/([^/]+)\/render$/);
+    if (req.method === "POST" && tplRender) {
+      if (!auth) return json(401, { error: "Invalid API key" });
+      const id = decodeURIComponent(tplRender[1]);
+      const tpl = TEMPLATES.find((t) => t.id === id);
+      if (!tpl) return json(404, { error: "template_not_found", message: `No template with id "${id}".` });
+
+      if (tpl.tier === "pro" && plan === "free") {
+        return json(403, {
+          error: "plan_required",
+          message: `Executive SVG template "${tpl.id}" requires the Pro or Agency plan.`,
+          feature: "executive_templates",
+          plan: "free",
+          required_plan: "pro",
+          upgrade_url: UPGRADE,
+        });
+      }
+      if (body.format === "pdf" && plan === "free") {
+        return json(403, {
+          error: "plan_required",
+          message: "PDF output needs the Pro plan.",
+          feature: "format:pdf",
+          plan: "free",
+          required_plan: "pro",
+          upgrade_url: UPGRADE,
+        });
+      }
+      if (marker.includes("E400SLOTS") || (body.slots && body.slots.cohorts !== undefined && !Array.isArray(body.slots.cohorts))) {
+        return json(400, {
+          error: "invalid_slots",
+          message: "Invalid template slots.",
+          details: [
+            { path: "slots.cohorts", message: "Expected an array of cohort rows" },
+          ],
+        });
+      }
+
+      const quotaHeaders = { "x-quota-limit": "1000", "x-quota-used": "412", "x-quota-reset": "2026-12-01T00:00:00.000Z" };
+      if (body.returnUrl === true) {
+        const ext = body.format === "pdf" ? "pdf" : body.format ?? "png";
+        return json(200, { url: `https://cdn.example/templates/${tpl.id}.${ext}` }, quotaHeaders);
+      }
+      if (body.format === "svg") {
+        res.writeHead(200, { "content-type": "image/svg+xml", "x-request-id": "req_fake_123", ...quotaHeaders });
+        return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400"></svg>');
+      }
+      res.writeHead(200, { "content-type": "image/png", "x-request-id": "req_fake_123", ...quotaHeaders });
       return res.end(TINY_PNG);
     }
 

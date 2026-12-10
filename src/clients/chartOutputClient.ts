@@ -485,3 +485,65 @@ export async function fetchAiChartAsBase64(body: Record<string, unknown>): Promi
     meta: readResponseMeta(res.headers),
   };
 }
+
+export async function fetchTemplateAsBase64(
+  templateId: string,
+  body: Record<string, unknown>
+): Promise<{
+  base64: string;
+  mimeType: string;
+  format: string;
+  meta: ResponseMeta;
+}> {
+  const res = await fetchWithRetry(`/api/v1/templates/${encodeURIComponent(templateId)}/render`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({ ...body, returnUrl: false }),
+  });
+
+  if (!res.ok) {
+    await throwApiError(res);
+  }
+
+  const contentType = cleanContentType(res.headers.get("content-type"));
+  if (contentType === "application/json") {
+    await readJsonAsError(res);
+  }
+  if (contentType === "application/pdf") {
+    throw new Error("The API returned a PDF, which cannot be shown inline. Pass output=\"url\" for PDF output.");
+  }
+
+  const requestedFormat = typeof body.format === "string" ? body.format : "png";
+  const { format, mimeType } = resolveImageFormat(contentType, requestedFormat);
+  const buffer = Buffer.from(await res.arrayBuffer());
+  assertChartImageBuffer(buffer, format);
+  return {
+    base64: buffer.toString("base64"),
+    mimeType,
+    format,
+    meta: readResponseMeta(res.headers),
+  };
+}
+
+export async function fetchTemplateUrl(
+  templateId: string,
+  body: Record<string, unknown>
+): Promise<{ url: string; meta: ResponseMeta }> {
+  const res = await fetchWithRetry(`/api/v1/templates/${encodeURIComponent(templateId)}/render`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({ ...body, returnUrl: true }),
+  });
+
+  if (!res.ok) {
+    await throwApiError(res);
+  }
+
+  const json = (await res.json()) as unknown;
+  const url = findRenderUrl(json);
+  if (!url) {
+    throw new Error(`Chart-Output did not return a render URL. Response: ${JSON.stringify(json).slice(0, 500)}`);
+  }
+
+  return { url, meta: mergeJsonMeta(readResponseMeta(res.headers), json) };
+}

@@ -17,14 +17,17 @@ const EXPECTED_TOOLS = [
   "create_brand_kit_from_url",
   "get_chart_example",
   "get_gallery_chart",
+  "get_template",
   "list_brand_kits",
   "list_chart_output_examples",
   "list_gallery_charts",
+  "list_templates",
   "render_card",
   "render_card_url",
   "render_chart",
   "render_chart_ai",
   "render_chart_url",
+  "render_template",
   "render_waterfall",
 ];
 

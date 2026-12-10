@@ -7,7 +7,7 @@
     "url": "https://github.com/lavondev/chart-output-mcp",
     "source": "github"
   },
-  "version": "1.1.1",
+  "version": "1.2.0",
   "websiteUrl": "https://www.chart-output.com/docs/mcp",
   "icons": [
     {
@@ -25,7 +25,7 @@
     {
       "registryType": "npm",
       "identifier": "@chartoutput/mcp",
-      "version": "1.1.1",
+      "version": "1.2.0",
       "transport": { "type": "stdio" },
       "environmentVariables": [
         {

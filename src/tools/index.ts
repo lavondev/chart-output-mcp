@@ -6,6 +6,7 @@ import { registerRenderCardTools } from "./renderCard.js";
 import { registerRenderChartTools } from "./renderChart.js";
 import { registerRenderChartAiTool } from "./renderChartAi.js";
 import { registerWaterfallTool } from "./renderWaterfall.js";
+import { registerTemplateTools } from "./templates.js";
 
 export function registerTools(server: McpServer, exampleIds: string[]): void {
   registerExampleTools(server, exampleIds);
@@ -15,4 +16,5 @@ export function registerTools(server: McpServer, exampleIds: string[]): void {
   registerWaterfallTool(server);
   registerBrandKitTools(server);
   registerGalleryTools(server);
+  registerTemplateTools(server);
 }
