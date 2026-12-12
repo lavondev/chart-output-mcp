@@ -3,6 +3,10 @@
   "version": "1.2.0",
   "mcpName": "io.github.lavondev/chart-output-mcp",
   "description": "MCP server for Chart-Output — render charts, branded cards and waterfall explanations (PNG, SVG, WebP, PDF) from any AI agent",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lavondev/chart-output-mcp.git"
+  },
   "type": "module",
   "main": "build/index.js",
   "bin": {

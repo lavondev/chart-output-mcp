@@ -15,12 +15,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
-          node-version: 22
-          registry-url: https://registry.npmjs.org
+          node-version: 24
           cache: npm
 
       - name: Install dependencies
@@ -55,12 +54,5 @@ jobs:
           npm test
           npm run smoke
 
-      - name: Publish to npm
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "NPM_TOKEN secret is not set. Add an npm granular access token in GitHub Settings → Secrets and variables → Actions → NPM_TOKEN."
-            exit 1
-          fi
-          npm publish --provenance --access public
+      - name: Publish to npm (Trusted Publishing / OIDC)
+        run: npm publish --provenance --access public
