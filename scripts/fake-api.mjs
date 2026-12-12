@@ -132,18 +132,20 @@ const TEMPLATES = [
       chartFamily: "heatmap",
       anatomy: ["header", "kpiStrip", "heatmap", "footer"],
       slots: {
-        mode: "heatmap",
-        cohorts: { required: true, minRows: 2 },
-        periods: { required: true, minCols: 3 },
+        mode: "cohort-heatmap",
+        svgFields: {
+          cohorts: { required: true, minRows: 2 },
+          averageRow: { required: false },
+        },
       },
       examplePayload: {
         slots: {
           header: { title: "Net Dollar Retention by Cohort" },
-          periods: ["M0", "M1", "M2", "M3"],
           cohorts: [
             { label: "Jan", values: [100, 104, 108, 112] },
             { label: "Feb", values: [100, 102, 106, null] },
           ],
+          averageRow: { label: "Avg", values: [100, 103, 107, 112] },
         },
       },
     },
@@ -161,8 +163,10 @@ const TEMPLATES = [
       chartFamily: "funnel",
       anatomy: ["header", "funnel", "footer"],
       slots: {
-        mode: "funnel",
-        stages: { required: true, minItems: 3 },
+        mode: "pipeline-funnel",
+        svgFields: {
+          stages: { required: true, minItems: 3 },
+        },
       },
     },
   },
@@ -179,8 +183,44 @@ const TEMPLATES = [
       chartFamily: "scorecard",
       anatomy: ["header", "tiles", "footer"],
       slots: {
-        mode: "scorecard",
-        tiles: { required: true, minItems: 2 },
+        mode: "kpi-scorecard",
+        svgFields: {
+          tiles: { required: true, minItems: 2 },
+        },
+      },
+    },
+  },
+  {
+    id: "account-health-matrix",
+    name: "Account Health Quadrant",
+    category: "Retention",
+    engine: "svg",
+    tier: "pro",
+    isBuiltIn: true,
+    description: "Quadrant scatter matrix plotting account health score against contract value.",
+    agentMeta: {
+      engine: "svg",
+      chartFamily: "quadrant_matrix",
+      anatomy: ["header", "kpiStrip", "matrix", "footer"],
+      slots: {
+        mode: "quadrant-matrix",
+        svgFields: {
+          points: { required: true, minPoints: 3, maxPoints: 60 },
+          xCutoff: { required: false, type: "number" },
+          yCutoff: { required: false, type: "number" },
+        },
+      },
+      examplePayload: {
+        slots: {
+          header: { title: "Account Health Score vs. Contract Value" },
+          xCutoff: 65,
+          yCutoff: 100,
+          points: [
+            { x: 41, y: 212, size: 220, group: "risk", callout: "HLTH-07 ($212k)" },
+            { x: 78, y: 180, size: 190, group: "expansion", callout: "FIN-02 ($180k)" },
+            { x: 72, y: 85, size: 110, group: "healthy" },
+          ],
+        },
       },
     },
   },
@@ -266,15 +306,16 @@ export async function startFakeApi({ port = 0 } = {}) {
 
     // ---- templates ---------------------------------------------------------------------------------
     if (req.method === "GET" && url.pathname === "/api/v1/templates") {
-      if (!auth) return json(401, { error: "Invalid API key" });
-      return json(200, TEMPLATES);
+      return json(200, auth ? TEMPLATES : TEMPLATES.filter((t) => t.isBuiltIn));
     }
     const tplGet = url.pathname.match(/^\/api\/v1\/templates\/([^/]+)$/);
     if (req.method === "GET" && tplGet) {
-      if (!auth) return json(401, { error: "Invalid API key" });
       const id = decodeURIComponent(tplGet[1]);
       const tpl = TEMPLATES.find((t) => t.id === id);
       if (!tpl) return json(404, { error: "template_not_found", message: `No template with id "${id}".` });
+      if (!tpl.isBuiltIn && !auth) {
+        return json(401, { error: "authentication_required", message: "API key required to view custom templates." });
+      }
       return json(200, tpl);
     }
     const tplRender = url.pathname.match(/^\/api\/v1\/templates\/([^/]+)\/render$/);

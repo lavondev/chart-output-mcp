@@ -28,7 +28,7 @@ export class ChartOutputApiError extends Error {
 
 /** Auth header for calls that need a key. Throws a clear error before any network call when there is none. */
 export function authHeaders(options: { json?: boolean } = { json: true }): Record<string, string> {
-  const key = getChartOutputApiKey();
+  const key = getChartOutputApiKey()?.trim();
   if (!key) {
     throw new ChartOutputApiError(
       "Chart-Output 401 authentication_required: no API key was provided.\nSet CHART_OUTPUT_API_KEY in the MCP server environment (stdio), or send Authorization: Bearer <key> or x-chart-output-api-key on the HTTP transport. Get a key at https://www.chart-output.com/auth/sign-up.",
@@ -37,6 +37,15 @@ export function authHeaders(options: { json?: boolean } = { json: true }): Recor
     );
   }
   const headers: Record<string, string> = { Authorization: `Bearer ${key}` };
+  if (options.json !== false) headers["Content-Type"] = "application/json";
+  return headers;
+}
+
+/** Auth header for public endpoints that optionally return account-specific data when a key is present. */
+export function optionalAuthHeaders(options: { json?: boolean } = { json: true }): Record<string, string> {
+  const key = getChartOutputApiKey()?.trim();
+  const headers: Record<string, string> = {};
+  if (key) headers.Authorization = `Bearer ${key}`;
   if (options.json !== false) headers["Content-Type"] = "application/json";
   return headers;
 }
@@ -325,16 +334,17 @@ async function readJsonAsError(res: Response): Promise<never> {
   throw new Error(`Chart-Output returned JSON instead of an image: ${detail}`);
 }
 
-/** POST or GET a JSON endpoint (waterfall, brand kits). Errors come back as `describeApiError` text. */
+/** POST or GET a JSON endpoint (waterfall, brand kits, templates). Errors come back as `describeApiError` text. */
 export async function callApiJson(
   path: string,
-  init: { method: "GET" | "POST"; body?: unknown } & FetchOptions
+  init: { method: "GET" | "POST"; body?: unknown; optionalAuth?: boolean } & FetchOptions
 ): Promise<{ status: number; json: unknown; headers: Headers }> {
+  const headerFn = init.optionalAuth ? optionalAuthHeaders : authHeaders;
   const res = await fetchWithRetry(
     path,
     {
       method: init.method,
-      headers: authHeaders({ json: init.method !== "GET" }),
+      headers: headerFn({ json: init.method !== "GET" }),
       ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
     },
     { timeoutMs: init.timeoutMs, maxRetries: init.maxRetries, retryOnTimeout: init.retryOnTimeout }

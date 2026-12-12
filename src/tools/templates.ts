@@ -29,7 +29,12 @@ function summarizeSlots(meta: unknown): string {
     if (anns.length) parts.push(`annotations[${anns.join(", ")}]`);
     return parts.join("; ") || "labels + series";
   }
-  return `${clean(slots.mode, 32)} structured slots`;
+  const mode = clean(slots.mode, 32);
+  if (isRecord(slots.svgFields)) {
+    const fields = Object.keys(slots.svgFields).map((k) => clean(k, 40)).filter(Boolean);
+    if (fields.length > 0) return `${mode} structured slots [${fields.join(", ")}]`;
+  }
+  return `${mode} structured slots`;
 }
 
 export function formatTemplateListText(
@@ -76,7 +81,7 @@ export function registerTemplateTools(server: McpServer): void {
     toolDefinitions.listTemplates.description,
     toolDefinitions.listTemplates.inputSchema,
     async ({ category, engine }) => {
-      const { json } = await callApiJson("/api/v1/templates", { method: "GET" });
+      const { json } = await callApiJson("/api/v1/templates", { method: "GET", optionalAuth: true });
       if (!Array.isArray(json)) {
         throw new Error("Unexpected response from /api/v1/templates (expected an array).");
       }
@@ -93,13 +98,14 @@ export function registerTemplateTools(server: McpServer): void {
     async ({ templateId }) => {
       const { json } = await callApiJson(`/api/v1/templates/${encodeURIComponent(templateId)}`, {
         method: "GET",
+        optionalAuth: true,
       });
       if (!isRecord(json)) {
         throw new Error(`Unexpected response for template ${templateId}.`);
       }
 
       const lines: string[] = [
-        `Template: ${clean(json.id, 64)} — ${clean(json.name, 100)}`,
+        `Template: ${clean(json.id, 64)} - ${clean(json.name, 100)}`,
         `Category: ${clean(json.category, 40) || "Standard"} | Engine: ${clean(json.engine, 20) || "chartjs"} | Tier: ${clean(json.tier, 20) || "free"}`,
       ];
       const desc = clean(json.description, 300);

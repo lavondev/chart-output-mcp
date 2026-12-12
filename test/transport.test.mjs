@@ -159,7 +159,27 @@ describe("S9: HTTP transport", () => {
 
   it("tools/list needs no key", async () => {
     const { body } = await http.rpc("tools/list", {});
-    assert.ok(body.result.tools.length >= 12);
+    assert.equal(body.result.tools.length, 15);
+  });
+
+  it("list_templates and get_template succeed over HTTP without a key and never leak the server key", async () => {
+    api.requests.length = 0;
+    const list = await http.rpc("tools/call", { name: "list_templates", arguments: {} });
+    assert.equal(list.status, 200);
+    assert.notEqual(list.body.result?.isError, true, JSON.stringify(list.body));
+    assert.match(toolText(list.body), /account-health-matrix/);
+    assert.doesNotMatch(toolText(list.body), /tpl_custom_1/);
+    assert.equal(requestsTo(api, "/api/v1/templates")[0].authorization, "");
+
+    const get = await http.rpc("tools/call", { name: "get_template", arguments: { templateId: "account-health-matrix" } });
+    assert.equal(get.status, 200);
+    assert.notEqual(get.body.result?.isError, true, JSON.stringify(get.body));
+    assert.match(toolText(get.body), /Account Health Quadrant/);
+    assert.equal(requestsTo(api, "/api/v1/templates/account-health-matrix")[0].authorization, "");
+
+    const render = await http.rpc("tools/call", { name: "render_template", arguments: { templateId: "arr-bridge-waterfall" } });
+    assert.equal(render.body.result?.isError, true);
+    assert.match(toolText(render.body), /401 authentication_required/);
   });
 
   it("MCP_ALLOW_SERVER_KEY=true lets the server's own key be used", async () => {
